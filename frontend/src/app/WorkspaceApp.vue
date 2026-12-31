@@ -50,6 +50,7 @@ import UiSelect from "../components/ui/UiSelect.vue";
 import IconButton from "../components/ui/IconButton.vue";
 import AppIcon from "../components/ui/AppIcon.vue";
 import ToastHost from "../components/ui/ToastHost.vue";
+import NameTooltip from "../components/ui/NameTooltip.vue";
 
 const store = useWorkspaceStore();
 const { bar: tabBar, viewport: tabViewport, content: tabContent, newAction: newTabAction,
@@ -99,6 +100,7 @@ const busy = ref(false);
 const draggingTab = ref<string | null>(null);
 const tabMenu = ref<InstanceType<typeof UiMenu>>();
 const tabContext = ref<string | null>(null);
+const tabTooltip = ref<InstanceType<typeof NameTooltip>>();
 const closeOthersOpen = ref(false);
 const closeOthersBusy = ref(false);
 const closeOthersError = ref("");
@@ -163,6 +165,12 @@ const modalOpen = computed(
     movingRequests.value !== null ||
     reloading.value !== null,
 );
+// Native menu accelerators may change these without any DOM event reaching the tooltips.
+watch([modalOpen, visible, () => store.tabIds.join()], ([open], [wasOpen]) => {
+  tabTooltip.value?.hide();
+  // The sidebar may be unmounted, or stubbed without this method in tests.
+  if (open !== wasOpen) sidebar.value?.hideTooltip?.();
+});
 const workspaceSelectionDisabled = computed(() => modalOpen.value || !store.ready || store.loading
   || store.pendingOperations > 0 || store.environmentBusy || !!sidebar.value?.hasPendingInput);
 async function changeWorkspace(id?: string) {
@@ -766,6 +774,8 @@ onUnmounted(() => {
                   :aria-selected="store.activeId === id"
                   :tabindex="store.activeId === id ? 0 : -1"
                   @click="!modalOpen && store.activate(id)"
+                  @pointerenter="tabTooltip?.show($event, store.tabs[id]?.draft.name ?? '')"
+                  @pointerleave="tabTooltip?.hide()"
                 >
                   <span
                     class="method-label"
@@ -857,6 +867,7 @@ onUnmounted(() => {
       :dev="false"
       @about="about = true"
     />
+    <NameTooltip ref="tabTooltip" />
     <div class="tab-context-anchor">
       <UiMenu
         ref="tabMenu"
