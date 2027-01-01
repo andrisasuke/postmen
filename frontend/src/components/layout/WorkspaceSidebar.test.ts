@@ -45,7 +45,7 @@ beforeEach(async () => {
   wrapper = mount(WorkspaceSidebar, { attachTo: document.body });
   await flushPromises();
 });
-afterEach(() => { wrapper.unmount(); disposePinia(pinia); document.body.replaceChildren(); vi.unstubAllGlobals(); });
+afterEach(() => { wrapper.unmount(); disposePinia(pinia); document.body.replaceChildren(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 async function emptyCollections() {
   const store = useWorkspaceStore();
@@ -120,7 +120,7 @@ it("renders compact accessible HTTP method badges without changing request metho
   for (const [method, label] of cases) {
     const badge = row(`${method} request`).get(".method-label");
     expect(badge.text()).toBe(label);
-    expect(badge.attributes("title")).toBe(`${method} request`);
+    expect(badge.attributes("title")).toBeUndefined();
     expect(badge.attributes("aria-label")).toBe(`HTTP ${method} method`);
     expect(store.data.requests.find(item => item.name === `${method} request`)?.method).toBe(method);
   }
@@ -540,4 +540,30 @@ it("keeps collapsed and search-hidden selections in a dirty Save All & Move requ
   expect(row("Root request")).toBeUndefined();
   await drag("Nested request", "Folder", 95);
   expect(wrapper.emitted("moveRequests")?.[1]).toEqual([[nested.id, root.id], { kind: "container", targetFolderId: folder.id }]);
+});
+
+const tooltip = () => document.querySelector('[data-testid="name-tooltip"]');
+async function hover(name: string, scrollWidth: number) {
+  const label = row(name).get(".tree-name").element;
+  vi.spyOn(label, "scrollWidth", "get").mockReturnValue(scrollWidth);
+  vi.spyOn(label, "clientWidth", "get").mockReturnValue(100);
+  await row(name).trigger("pointerenter");
+  await vi.advanceTimersByTimeAsync(300);
+}
+it.each(["Root request", "Folder", "Collection"])("shows the full name for clipped requests, folders and collections: %s", async name => {
+  vi.useFakeTimers();
+  await hover(name, 200);
+  expect(tooltip()?.textContent).toBe(name);
+});
+it("shows no tooltip for names that fit", async () => {
+  vi.useFakeTimers();
+  await hover("Root request", 100);
+  expect(tooltip()).toBeNull();
+});
+it("hides the name when the pointer leaves the row", async () => {
+  vi.useFakeTimers();
+  await hover("Root request", 200);
+  expect(tooltip()).not.toBeNull();
+  await row("Root request").trigger("pointerleave");
+  expect(tooltip()).toBeNull();
 });

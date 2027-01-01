@@ -7,6 +7,7 @@ import type { MoveDestination, Parent, TreeRef, TreeKind } from "../../types/dat
 import type { MenuItem } from "../../types/shell";
 import AppIcon from "../ui/AppIcon.vue";
 import IconButton from "../ui/IconButton.vue";
+import NameTooltip from "../ui/NameTooltip.vue";
 import UiInput from "../ui/UiInput.vue";
 import UiMenu from "../ui/UiMenu.vue";
 defineProps<{ creatingWorkspace?: boolean }>();
@@ -55,6 +56,7 @@ const busy = ref(false);
 const failure = ref("");
 const field = ref<HTMLInputElement>();
 const menu = ref<InstanceType<typeof UiMenu>>();
+const nameTooltip = ref<InstanceType<typeof NameTooltip>>();
 const contextItem = ref<TreeRef | null>(null);
 const dragging = ref<TreeRef | null>(null);
 const selectedRequestIds = ref<string[]>([]);
@@ -150,6 +152,11 @@ const treeRows = computed(() => {
   }
   return result;
 });
+watch(treeRows, () => nameTooltip.value?.hide());
+function showName(event: PointerEvent, name: string) {
+  const row = event.currentTarget as HTMLElement;
+  nameTooltip.value?.show(event, name, row.querySelector<HTMLElement>(".tree-name"));
+}
 const contextRow = computed(() =>
   all.value.find((r) => r.id === contextItem.value?.id),
 );
@@ -207,6 +214,7 @@ defineExpose({
   revealFolder: (id: string) => { search.value = ""; expanded.value[id] = true; },
   createCollection: () => begin("collection"),
   createRequest: (parent: Parent) => begin("request", parent),
+  hideTooltip: () => nameTooltip.value?.hide(),
 });
 async function submit() {
   if (!form.value || busy.value) return;
@@ -635,6 +643,8 @@ onBeforeUnmount(stop);
           "
           draggable="true"
           @click="click($event, row)"
+          @pointerenter="showName($event, row.name)"
+          @pointerleave="nameTooltip?.hide()"
           @contextmenu="context($event, row)"
           @keydown.shift.f10="context($event, row)"
           @dragstart="startDrag($event, row)"
@@ -654,7 +664,6 @@ onBeforeUnmount(stop);
             v-if="row.kind === 'request'"
             class="method-label"
             :class="`method-${row.method?.toLowerCase()}`"
-            :title="`${row.method} request`"
             :aria-label="`HTTP ${row.method} method`"
             >{{ badgeLabel(row.method) }}</span
           ><AppIcon
@@ -707,5 +716,6 @@ onBeforeUnmount(stop);
       @pointerdown="start"
       @keydown="resizeKey"
     />
+    <NameTooltip ref="nameTooltip" />
   </aside>
 </template>

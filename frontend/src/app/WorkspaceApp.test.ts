@@ -47,7 +47,7 @@ beforeEach(async () => {
   } } });
   await flushPromises();
 });
-afterEach(() => { (wrapper as VueWrapper | undefined)?.unmount(); disposePinia(pinia); document.body.replaceChildren(); vi.unstubAllGlobals(); });
+afterEach(() => { (wrapper as VueWrapper | undefined)?.unmount(); disposePinia(pinia); document.body.replaceChildren(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it("generates the freshest unsaved snapshot and Copy never saves, sends or mutates drafts/history", async () => {
   const draft = store.tabs[a.id]!.draft;
@@ -250,4 +250,59 @@ it("restores the visible request after a workspace switch and after ambiguous sw
   expect(workspaces.needsRecovery).toBe(false);
   expect(read).toHaveBeenCalledTimes(3);
   expect(read).toHaveBeenLastCalledWith(a.id);
+});
+
+const tooltip = () => document.querySelector('[data-testid="name-tooltip"]');
+async function hoverTab(id: string) {
+  await wrapper.get(`[data-request-tab="${id}"]`).trigger("pointerenter");
+  await vi.advanceTimersByTimeAsync(300);
+}
+it("shows the full draft name when a tab is hovered", async () => {
+  store.tabs[a.id]!.draft.name = "Unsaved long request name"; await flushPromises();
+  vi.useFakeTimers();
+  await hoverTab(a.id);
+  expect(tooltip()?.textContent).toBe("Unsaved long request name");
+});
+
+it("hides the tab name on pointer leave and when its tab goes away", async () => {
+  vi.useFakeTimers();
+  await hoverTab(a.id);
+  expect(tooltip()).not.toBeNull();
+  await wrapper.get(`[data-request-tab="${a.id}"]`).trigger("pointerleave");
+  expect(tooltip()).toBeNull();
+  await hoverTab(a.id);
+  expect(tooltip()).not.toBeNull();
+  store.tabIds.splice(store.tabIds.indexOf(a.id), 1);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(tooltip()).toBeNull();
+});
+
+it("hides a sidebar tooltip when a native menu action opens a dialog", async () => {
+  wrapper.unmount();
+  wrapper = mount(WorkspaceApp, { attachTo: document.body, global: { plugins: [pinia], stubs: {
+    TitleBar: true, WorkspaceSelector: true, WorkspaceManager: true, WorkspaceOverview: true,
+    EnvironmentSelector: true, StatusBar: true, QuitDialog: true, ToastHost: true, RequestEditor: true,
+  } } });
+  await flushPromises();
+  vi.useFakeTimers();
+  const row = wrapper.findAll(".data-tree-row").find(node => node.get(".tree-name").text() === "A")!;
+  const label = row.get(".tree-name").element;
+  vi.spyOn(label, "scrollWidth", "get").mockReturnValue(200);
+  vi.spyOn(label, "clientWidth", "get").mockReturnValue(100);
+  await row.trigger("pointerenter");
+  await vi.advanceTimersByTimeAsync(300);
+  expect(tooltip()).not.toBeNull();
+  native.action!("about");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  expect(tooltip()).toBeNull();
+});
+
+it("hides a tab tooltip when a native menu action toggles the sidebar", async () => {
+  vi.useFakeTimers();
+  await hoverTab(a.id);
+  expect(tooltip()).not.toBeNull();
+  native.action!("toggle-sidebar");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(tooltip()).toBeNull();
 });
